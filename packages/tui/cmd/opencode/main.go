@@ -118,7 +118,7 @@ func main() {
 	signal.Notify(sigChan, syscall.SIGTERM, syscall.SIGINT)
 
 	go func() {
-		stream := httpClient.Event.ListStreaming(ctx)
+		stream := httpClient.Event.ListStreaming(ctx, app_.Session.ID)
 		for stream.Next() {
 			evt := stream.Current().AsUnion()
 			if _, ok := evt.(opencode.EventListResponseEventStorageWrite); ok {
