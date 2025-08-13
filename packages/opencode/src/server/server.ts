@@ -137,6 +137,71 @@ export namespace Server {
         },
       )
       .get(
+        "/event/:sessionID",
+        describeRoute({
+          description: "Get events for a session",
+          operationId: "event.subscribeBySession",
+          responses: {
+            200: {
+              description: "Event stream",
+              content: {
+                "application/json": {
+                  schema: resolver(
+                    Bus.payloads().openapi({
+                      ref: "Event",
+                    }),
+                  ),
+                },
+              },
+            },
+          },
+        }),
+        zValidator(
+          "param",
+          z.object({
+            sessionID: z.string(),
+          }),
+        ),
+        async (c) => {
+          const { sessionID } = c.req.valid("param")
+          log.info("event connected", { sessionID })
+
+          function getSessionID(event: any): string | undefined {
+            const props = event.properties
+            if (!props) return
+            if (props.sessionID) return props.sessionID
+            if (props.info?.sessionID) return props.info.sessionID
+            if (props.info?.id && event.type.startsWith("session.")) return props.info.id
+            if (props.part?.sessionID) return props.part.sessionID
+            return
+          }
+
+          return streamSSE(c, async (stream) => {
+            stream.writeSSE({
+              data: JSON.stringify({
+                type: "server.connected",
+                properties: {},
+              }),
+            })
+            const unsub = Bus.subscribeAll(async (event) => {
+              const eventSessionID = getSessionID(event)
+              if (eventSessionID === sessionID) {
+                await stream.writeSSE({
+                  data: JSON.stringify(event),
+                })
+              }
+            })
+            await new Promise<void>((resolve) => {
+              stream.onAbort(() => {
+                unsub()
+                resolve()
+                log.info("event disconnected", { sessionID })
+              })
+            })
+          })
+        },
+      )
+      .get(
         "/app",
         describeRoute({
           description: "Get app info",
